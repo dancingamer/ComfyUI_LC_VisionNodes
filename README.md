@@ -59,7 +59,7 @@ Custom nodes for [ComfyUI](https://github.com/comfyanonymous/ComfyUI) by [loneca
 - **CivitAI:** [lonecatone23](https://civitai.com/user/lonecatone23)
 - **Instagram:** [synth.studio.models](https://www.instagram.com/synth.studio.models/)
 - **Support:** [Buy me a ☕](https://ko-fi.com/lonecatone)
-- **Version:** 1.6.42 · **9 nodes** + the **Vision Assistant** sidebar
+- **Version:** 1.6.54 · **9 nodes** + the **Vision Assistant** sidebar
 
 > Local Qwen-VL vision tools built to survive a real ComfyUI session: model stays loaded, several references in one call, and it heals itself when the upstream backend's own decode bug fires.
 
@@ -296,6 +296,7 @@ Plans a video as N independently-generated segments in **one** LLM call, not N c
 - **`transcript`** (optional): plug in **LC Load Audio**'s transcript and every line lands in its segment word for word, at its real time. Pair it with a voice reference (REF2VA) so H3 speaks the lines in that voice. Unplug it when **LC H3 Audio Sync 🎤** is on: quoted lines plus Sync = silence.
     - Cut the clip in LC Load Audio and leave Audio Sync's `start_seconds` at 0, or the lines drift.
     - `end_pad_seconds` is ignored while it's plugged in.
+- **`plan`** (optional): plug in **LC H3 Line Cuts**' plan (or **LC Sound Pipe Out**'s). One segment per part, each its own length, so every line lands in the part that speaks it.
 
 ---
 
@@ -355,7 +356,6 @@ A sidebar tab (the LC logo on the left) that reads the open workflow for you. Wo
     - Rename or merge a group and the tour still finds it by where its nodes are. The Snapshots tab lists any card that points at a deleted group, node or setting.
     - The tour editor and tour card follow LC Note's language (14 languages).
 - **Movie:** shows up when a workflow has **LC H3 Make** (LC AV), or the older LC H3 Segment. It follows LC H3 Story's project or the Showrunner's. Every segment of the project with a thumbnail and a player, plus face, join and color checks in plain words with a fix button (**Redo segment N**, **Make all remaining**). **Ask about this movie** opens Chat with the numbers already typed in.
-- **Batch snapshot:** a look at the run before it starts. A single image always goes straight through. Run only stops to ask when it looks like a mistake: more than 16 images, several runs on a fixed seed, a big upscale on many images. It says which of those settings you changed since opening the workflow. The Snapshots tab shows what the next Run makes. Off in **LC Settings ⚙️ > Vision**.
 - **Snapshots and Library:** save the settings you changed (models, LoRAs, steps, bypasses) and put them back in one click. Prompts, seeds and input images stay out unless you tick them.
     - A snapshot remembers each model file's size and hash. Applying it later warns when a file has the same name but is not the same model any more.
 - **Models in this workflow** (under the checkup): every model file the workflow uses, ✅ here or ❌ missing, its size and which node uses it. A file you moved to another subfolder still counts ("found in MiniMax\Utility"), and RIFE weights in ComfyUI-Frame-Interpolation's folder are found too.
@@ -363,7 +363,7 @@ A sidebar tab (the LC logo on the left) that reads the open workflow for you. Wo
     - **📌 Save download links** keeps the exact pages in the workflow, so whoever opens it can download anything they are missing.
     - CivitAI is only contacted when you press a button, and it only gets the hash, never the file.
 - **VRAM:** none until you ask the chat something. **Auto** picks the model for your card (8B Q8 on 20 GB+, down to 4B Q4 on 8 GB, CPU chat on smaller cards) and unloads it a minute after the last answer, or the moment you hit Run.
-- **Settings:** **LC Settings ⚙️ > Vision** (works without LC123): Assistant on/off, chat model (Auto / Off / a model), batch snapshot on/off, default n_ctx for new Loaders, the model list with a Download button, and **Show them again** for hidden tips and hidden swaps.
+- **Settings:** **LC Settings ⚙️ > Vision** (works without LC123): Assistant on/off, chat model (Auto / Off / a model), default n_ctx for new Loaders, the model list with a Download button, and **Show them again** for hidden tips and hidden swaps.
 - 💡 Hit **?** in the panel for the full help.
 
 ---
