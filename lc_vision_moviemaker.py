@@ -35,8 +35,8 @@ import re
 from pathlib import Path
 
 from .lc_vision_caption import _image_input_to_base64_list, _sample_indices
-from .lc_vision_generate import generate_with_recovery, release
-from .lc_vision_loader import LCVisionModel, MODEL_TYPE, strip_thinking
+from .lc_vision_generate import answer, release
+from .lc_vision_loader import LCVisionModel, MODEL_TYPE
 from .lc_vision_styles import STYLE_TAG_OPTIONS, apply_style_tag_to_content
 
 NODE_ID = "LCVisionMoviemaker"
@@ -675,6 +675,38 @@ class LCVisionMoviemaker:
         finally:
             release(kwargs.get("vision_model", args[0] if args else None))
 
+    def _replace(self, vision_model, rules, request, picture, video, video_max_frames, max_image_side, jpeg_quality,
+                 max_tokens, temperature, top_p, repetition_penalty, seed, segments):
+        """Replace and motion presets: one prompt from <Picture 1> + <Video 1>. The segment, story and
+        timing rules are skipped (they fight a shot-for-shot copy); the preset's rules are the whole system prompt."""
+        if picture is None or video is None:
+            raise ValueError("[LC Vision] Character Replace and Motion Transfer need reference_image_1 (the picture) and "
+                             "reference_video (the clip).")
+        content: list[dict] = [{"type": "text", "text": "Request: " + (request.strip() or "Replace the main performer.")}]
+        pic = _image_input_to_base64_list(picture, max_image_side, jpeg_quality)[:1]
+        content.append({"type": "text", "text": "\n<Picture 1>"})
+        content += [{"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b}"}} for b in pic]
+        frames = _image_input_to_base64_list(video, max_image_side, jpeg_quality)
+        keep = _sample_indices(len(frames), video_max_frames)
+        secs = len(frames) / 24.0
+        content.append({"type": "text", "text": f"\n<Video 1> ({secs:.2f} s at 24 fps, {len(keep)} of {len(frames)} "
+                                                f"frames, evenly spaced; each one is labeled with its time)"})
+        for i in keep:  # a time on every frame: the model counts cuts and shot times from these, not from the frame count
+            content.append({"type": "text", "text": f"t={i / 24.0:.2f}s"})
+            content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{frames[i]}"}})
+        if getattr(vision_model, "is_qwen3_family", False):
+            content = [{"type": "text", "text": "/no_think"}] + content
+        text, _ = answer(
+            vision_model, "Moviemaker",
+            messages=[{"role": "system", "content": rules}, {"role": "user", "content": content}],
+            max_tokens=max_tokens, temperature=temperature, top_p=top_p, repeat_penalty=repetition_penalty, seed=seed,
+        )
+        segments = max(1, min(MAX_SEGMENTS, int(segments)))
+        out = [text] + [""] * (MAX_SEGMENTS - 1) + [json.dumps([text], ensure_ascii=False)]
+        if segments < MAX_SEGMENTS:
+            out[segments] = out[-1]
+        return tuple(out)
+
     def _run(
         self,
         vision_model: LCVisionModel,
@@ -729,6 +761,10 @@ class LCVisionMoviemaker:
             preset_system_text = preset_entry["system_prompt"]
             if preset_entry.get("needs_reference") and not reference_count:
                 print(f"[LC Vision] Warning: preset '{preset}' expects reference image(s), but none were connected.")
+            if preset_entry.get("mode") in ("replace", "motion"):
+                return self._replace(vision_model, preset_system_text, story, reference_image_1, reference_video,
+                                     video_max_frames, max_image_side, jpeg_quality, max_tokens, temperature, top_p,
+                                     repetition_penalty, seed, segments)
 
         segments = max(1, min(MAX_SEGMENTS, int(segments)))
         ui_segments = segments  # how many segment_N sockets the UI shows: segments_json sits right after them
@@ -789,9 +825,9 @@ class LCVisionMoviemaker:
         if getattr(vision_model, "is_qwen3_family", False):
             effective_content = [{"type": "text", "text": "/no_think"}] + content
 
-        def _call(sys_prompt, user_content, temp, seed_val):
-            response = generate_with_recovery(
-                vision_model,
+        def _call(sys_prompt, user_content, temp, seed_val, required=True):
+            return answer(
+                vision_model, "Moviemaker", required,
                 messages=[
                     {"role": "system", "content": sys_prompt},
                     {"role": "user", "content": user_content},
@@ -803,10 +839,7 @@ class LCVisionMoviemaker:
                 seed=seed_val,
                 # small models keep writing segments nobody asked for until max_tokens runs out
                 stop=[f"###SEGMENT_{segments + 1}###"],
-            )
-            if not response or "choices" not in response or not response["choices"]:
-                raise RuntimeError("[LC Vision] Model returned an empty response.")
-            return strip_thinking(response["choices"][0].get("message", {}).get("content", "") or "")
+            )[0]
 
         raw = _call(system_prompt, effective_content, temperature, seed)
         parsed = _parse_segments(raw, segments)
@@ -826,7 +859,8 @@ class LCVisionMoviemaker:
                 "must be present with its own ###SEGMENT_N### marker, cover close to its full "
                 "duration, and advance the story rather than repeating an earlier segment."
             )
-            raw_retry = _call(retry_system, effective_content, max(0.2, temperature - 0.2), seed + 1)
+            raw_retry = _call(retry_system, effective_content, max(0.2, temperature - 0.2), seed + 1,
+                              required=False)  # the first pass is kept if this one comes back empty
             parsed_retry = _parse_segments(raw_retry, segments)
             merged = _merge_best_segments(parsed, parsed_retry)
             if per_segment:  # the version that keeps the real lines wins, whatever its length

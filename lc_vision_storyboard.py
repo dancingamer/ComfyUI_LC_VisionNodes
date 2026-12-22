@@ -90,12 +90,15 @@ def _safe_folder(project: str) -> str:
 
 
 def _sb_path(project: str) -> str:
-    return os.path.join(_root(), _safe_folder(project), "storyboard.json")
+    safe = _safe_folder(project)
+    if not safe:
+        raise ValueError("LC Vision Storyboard: name the project first.")
+    return os.path.join(_root(), safe, "storyboard.json")
 
 
 def prompt_overrides(project: str) -> dict:
     """Your own words for a picture (✎ on the Storyboard Sheet), by "kind:name"."""
-    return (_load(_sb_path(project)) or {}).get("prompts", {})
+    return (_load(_sb_path(project)) or {}).get("prompts", {}) if _safe_folder(project) else {}
 
 
 def set_prompt(project: str, kind: str, name: str, text: str) -> dict:
@@ -115,7 +118,7 @@ def set_prompt(project: str, kind: str, name: str, text: str) -> dict:
 def retakes(project: str) -> dict:
     """How many times each picture was made again with ↻, by "kind:name". Added into its seed, so a redo comes out
     different even when the seed input is wired from a fixed seed node."""
-    return (_load(_sb_path(project)) or {}).get("takes", {})
+    return (_load(_sb_path(project)) or {}).get("takes", {}) if _safe_folder(project) else {}
 
 
 def add_retake(project: str, kind: str, name: str) -> dict:
@@ -353,12 +356,18 @@ def save_pictures(images: list, jobs: list) -> tuple:
             continue
         j = json.loads(job) if isinstance(job, str) else job
         project, kind, name = j["project"], j["kind"], j["name"]
+        if kind not in ROLE:  # face / place / anchor only
+            raise ValueError(f"LC Vision Storyboard: unknown picture kind '{kind}'.")
         sub = os.path.join("lc_h3_refs", _safe(project))
-        os.makedirs(os.path.join(_input_dir(), sub), exist_ok=True)
+        folder = os.path.realpath(os.path.join(_input_dir(), sub))
         fname = f"sb_{kind}_{_safe(name)}.png"
+        dst = os.path.realpath(os.path.join(folder, fname))
+        if os.path.dirname(dst) != folder:
+            raise ValueError(f"LC Vision Storyboard: refused to save outside input/{sub}.")
+        os.makedirs(folder, exist_ok=True)
         arr = (img[0].clamp(0, 1).cpu().numpy() * 255).astype(np.uint8)
         from PIL import Image
-        Image.fromarray(arr).save(os.path.join(_input_dir(), sub, fname))
+        Image.fromarray(arr).save(dst)
         tiles.append(arr)
         d = project_data(project)
         cast = {c.get("name", "").strip(): c for c in ((d.get("shot_list") or {}).get("cast") or [])}
@@ -432,8 +441,9 @@ def sheet_status(project: str) -> dict:
         it = made.get((role, w["name"].lower()))
         url, mtime = "", 0
         if it:
-            path = os.path.join(_input_dir(), it["file"])
-            if os.path.exists(path):
+            inp = os.path.realpath(_input_dir())
+            path = os.path.realpath(os.path.join(inp, str(it.get("file", ""))))
+            if path.startswith(inp + os.sep) and os.path.isfile(path):  # only files inside input
                 mtime = os.path.getmtime(path)
                 sub, fn = os.path.split(it["file"])
                 url = f"/view?filename={fn}&subfolder={sub}&type=input&t={int(mtime)}"
