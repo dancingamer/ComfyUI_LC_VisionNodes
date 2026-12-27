@@ -139,7 +139,7 @@ def restore_lines(story: str, shots: list, warnings: list | None = None) -> bool
             head, sep, body = s["action"].partition("\n\n")
             said = f"At 0.50 seconds, {who} says \"{line}\""
             # after a 0.00 opening beat, so the clock still reads in order
-            m0 = re.match(r"(At 0(?:\.0+)? seconds,[^.!?]*[.!?])\s*", body)
+            m0 = re.match(r"(At 0(?:\.0+)? seconds,(?:\b(?:Mr|Mrs|Ms|Mx|Dr|Prof|St|Sr|Jr|Lt|Sgt|Cpl|Pvt|Capt|Cmdr|Col|Maj|Gen|Rev|Hon|vs)\.|[^.!?])*[.!?])\s*", body)
             body = f"{m0.group(1)} {said} {body[m0.end():]}" if m0 else f"{said} {body}"
             s["action"] = f"{head}\n\n{body}".rstrip() if sep else f"{s['action']}\n\n{said}"
             s["action"] = re.sub(r"Nobody speaks\.?", "The only voice is the quoted line.", s["action"])
@@ -477,6 +477,9 @@ _LABEL_START = re.compile(r"[ \t]*\b(Place|Holding|Sound|Camera)\s*:\s*", re.I)
 _SOUND_TAIL = re.compile(r"(no music|nobody speaks|the only voice|no voices|no dialogue|no other)", re.I)
 
 
+_TITLE_END = re.compile(r"\b(?:(?i:Mr|Mrs|Ms|Mx|Dr|Prof|St|Sr|Jr|Lt|Sgt|Cpl|Pvt|Capt|Cmdr|Col|Maj|Gen|Rev|Hon|vs)|[A-HJ-Z])\.$")  # "Mr. Chen" is a name: its period doesn't end a sentence
+
+
 def _sentences(text: str) -> list:
     """Split at sentence ends outside quotes, so a line of dialogue ("Hey. Look at me.") stays in one piece."""
     out, cur, depth = [], "", False
@@ -487,7 +490,7 @@ def _sentences(text: str) -> list:
         if ch in "\u201c\u201d\"":
             depth = ch == "\u201c" or (ch == '"' and not depth)
         closed = ch in "”\"" and not depth and len(cur) > 1 and cur[-2] in ".!?"  # 'me." He nods'
-        if (ch in ".!?" or closed) and not depth:
+        if (ch in ".!?" or closed) and not depth and not _TITLE_END.search(cur):
             m = re.match(r"\s+(?=[A-Z\u201c\"])", text[i + 1:])
             if m:
                 out.append(cur.strip())
