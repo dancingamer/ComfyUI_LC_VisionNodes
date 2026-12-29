@@ -419,4 +419,4 @@ try:
     async def _suggest(_request):
         return web.json_response(suggestion())
 except Exception as _route_exc:  # not inside ComfyUI
-    pass
+    print(f"[LC Vision Danbooru] Warning: tag suggestions are off: {type(_route_exc).__name__}: {_route_exc}")

@@ -398,7 +398,8 @@ def _missing_lines(parsed: list[str], per_segment: list[list[dict]]) -> list[str
 
 
 _STAMP_RE = re.compile(r"(\d+(?:\.\d+)?)(\s*seconds)")
-_SENT_END_RE = re.compile(r"[.!?][\"'”’)\]]*\s+")
+_SENT_END_RE = re.compile("".join(rf"(?<!\b{t})" for t in "Mr|Mrs|Ms|Mx|Dr|Prof|St|Sr|Jr|Lt|Sgt|Cpl|Pvt|Capt|Cmdr|Col|Maj|Gen|Rev|Hon|vs".split("|"))  # "Mr. Chen" is a name: its period doesn't end a sentence
+                          + r"[.!?][\"'”’)\]]*\s+")
 _QUOTED_RE = re.compile(r"\"[^\"]{2,}\"|“[^”]{2,}”")
 
 

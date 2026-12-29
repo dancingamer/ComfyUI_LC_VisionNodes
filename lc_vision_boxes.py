@@ -243,8 +243,8 @@ try:
             return web.json_response(res)
         except Exception as exc:
             return web.json_response({"error": str(exc)}, status=400)
-except Exception:
-    pass
+except Exception as lc_err:
+    print(f"[LC Vision Boxes] Warning: its buttons are off, the node itself still runs: {type(lc_err).__name__}: {lc_err}")
 
 NODE_CLASS_MAPPINGS = {}
 NODE_DISPLAY_NAME_MAPPINGS = {}
